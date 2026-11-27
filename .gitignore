@@ -1,0 +1,33 @@
+# Data and artifacts (restricted: never commit)
+data/
+outputs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+**/splits/
+*manifest*.csv
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+dist/
+build/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
