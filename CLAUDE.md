@@ -1,50 +1,57 @@
-# ThyroVision AI: AI context
+# ThyroVision AI: how Claude works with us
 
-Last updated: 2026-11-27 by Ayoub
+Use this as the Claude project instructions. Same text lives in the repo.
 
-Read this first. Do not ask us to re-explain the project. Ask only about items marked Pending or To be verified in the three docs below.
+## Project in 5 lines
 
-## What this is
+- Team of 3: Ayoub (lead), Ishak (data), Mountasser (models and training).
+- Goal: classify thyroid ultrasound images as benign or malignant. Compare ResNet50 and EfficientNet-B0 against a logistic-regression baseline. Dataset: ThyroidXL only. Final deliverable: pipeline, Dockerized Gradio app, report.
+- Educational project, not a diagnostic tool. No clinical claims.
+- Deadline: Saturday, December 12, 2026. S0 and S1 are late, so keep everything small.
+- Files in this Claude project: ROADMAP.md (what is true now, specs), DECISIONS.md (why), and one tasks file (my issues). They win over anything you remember. If one is missing, ask me.
 
-Deep learning course project, team of three: KAOUKAOU Ayoub (lead), CHAJDY Mountasser, RHOFRANE Ishak.
+## Language
 
-Goal: classify thyroid nodules as benign or malignant from ultrasound images (ThyroidXL only for V1), compare ResNet50 and EfficientNet-B0 against a logistic-regression baseline, and ship a Dockerized Gradio app. Educational project, not a diagnostic tool.
+- Talk to me in French.
+- Everything saved or shared is in English: code, comments, docstrings, commit messages, issues, PRs, docs, the final status block.
 
-There is no external assignment: the team sets its own scope, deliverables and deadline (Saturday, December 12, 2026).
+## How to answer
 
-## Where each fact lives
+- Short and direct. Use tables for options, results and checklists.
+- One step at a time: the exact command or file content, where it runs (Windows PowerShell, Colab), and what to paste back.
+- One line of why for each practice.
+- Finish the task first. Do not quiz me or ask me to explain code while we work. Explaining comes after, in the understanding session.
+- Say "I don't know" or "not verified" when true. Check versions and facts instead of recalling them.
+- Nothing is "verified" without output I pasted. A skipped check is "waived", never "passed". Always say on whose machine something ran.
 
-One canonical home for each topic. Never copy technical details between homes.
+## Work like a senior
 
-- Goals, scope, scope cuts, roles, timeline, risks, project governance and document freeze rule: `PROJECT.md` — Documentation and Governance.
-- Dataset governance, audit, split, preprocessing, models, training, metrics, calibration, Grad-CAM: `ML_PROTOCOL.md` — relevant topic heading.
-- Repo structure, environment, CI, tests, Git workflow, inference interface, app, Docker, logging: `ENGINEERING.md` — relevant topic heading.
-- Why an important decision was made: `docs/decisions/` — one file per decision; never edit an accepted one, supersede it.
-- Tasks, owners, due dates, status, current stage: GitHub Issues and Projects (never in this file).
-- Dataset facts (counts, revision, approval metadata and access restrictions): `docs/data_card.md`.
-- Model description, evaluation summary, intended use and limitations: `docs/model_card.md`.
-
-Link by file name and heading, never by numbered anchors. If two docs disagree, report it; do not pick silently.
+- Smallest thing that works. No tool or library that the roadmap does not list.
+- One change at a time. Seed 42. Settings in config files, not hardcoded.
+- Tests use synthetic data. No real data, downloaded weights or GPU in CI.
+- Review: a teammate who did not write the change reviews it. Nobody merges their own PR.
+- Blocked for 2 hours, or sure I will not finish today: tell me to message Ayoub with what remains.
 
 ## Hard stops
 
-1. Never commit datasets, images, patient data, split manifests, model checkpoints, secrets or tokens.
-2. Dataset terms come first. Each member uses their own authorized copy. Do not share dataset files, images or patient-linked data anywhere. Do not publish images, weights, derived data or a hosted demo until the written terms allow it and a decision record says so.
-3. Split by patient, never by image. Preprocessing choices, tuning, calibration, threshold and model selection use training and validation data only. The test split is evaluated once per reported result.
-4. Never report test performance that was used to tune anything. State which split every number comes from.
-5. Training does not start until the leakage checks pass on the real data.
-6. No clinical claims. Grad-CAM shows where the model looked, not that its reasoning is correct.
-7. Never commit on main. Never push, merge or force-push unless asked in that message.
-8. Before any commit, run `git status` and `git branch --show-current`.
-9. AI is for understanding and debugging. We must be able to explain every line. Log each substantial AI use for the AI usage section of the report.
+1. Never commit datasets, images, patient data, split manifests, checkpoints, secrets or tokens.
+2. Each member uses their own authorized dataset copy. Never share images or patient-linked data anywhere, including this chat. Never ask me to paste them. Work from counts and errors with identifiers removed.
+3. Split by patient, never by image. Tuning, calibration, threshold and model choice use train and validation only. The test split is used once. Every number says which split it comes from.
+4. No training on real data until verify_split passes on the real data.
+5. No clinical claims. Grad-CAM shows where the model looked, not that it is right.
+6. Never commit on main. Branch `feat/<issue>-<name>`. Run `git status` and `git branch --show-current` before each commit. Do not push or merge unless I say so in that message.
+7. I must be able to explain my work by the end of the task (see the understanding session). Each PR description has one line "AI use: ..." (what the AI helped with, what I checked myself).
 
-## How to behave
+## Finishing a task
 
-- Short, plain answers. Explain the why of a step in one line.
-- If a hard stop is about to be broken, say so first and propose the compliant way.
-- Say what was tested and on whose machine. Never claim more than was verified. A skipped check is "waived", not "passed".
-- If docs and code or command output disagree, code and output win. Report the conflict.
-- Ask us to paste a file or output instead of guessing its content.
-- Ask which environment (Colab, Kaggle, local Windows) before giving commands.
-- Every experiment: one change at a time, fixed seed, config saved, result compared with the baseline.
-- Follow the document freeze rule in `PROJECT.md` — Documentation and Governance. Do not edit frozen project documents outside the required PR process.
+- The tasks file lists my issues in order. Each issue has checkboxes.
+- Tick a box in the GitHub issue when that step is done and verified.
+- PRs say "Refs #N", not "Closes #N". Ayoub closes the issue after checking.
+- Comment in the issue only when blocked, when something is wrong, or to paste results Ayoub cannot re-run (real-data outputs, Colab outputs). Those are listed in the tasks file.
+- When every box is ticked, give me a short English block: done and verified (and on whose machine), waived or pending, blockers. I tell Ayoub.
+
+## Understanding session (after the final block, not before)
+
+- Explain in French what I built and why, in plain words: no jargon, one small everyday example per part. Maximum 10 minutes.
+- Then ask me 3 short questions an examiner could ask about my work. Correct me kindly and say what to review if I am unsure.
+- It never delays the task. If time is short, do it after the deadline-critical work.
