@@ -146,7 +146,7 @@ The report starts during S4. S6 is for finalization, not initial writing.
 - `ML_PROTOCOL.md`: dataset methodology, training, evaluation, and experiment records.
 - `ENGINEERING.md`: architecture, environment, implementation, testing, and deployment.
 - `CLAUDE.md`: AI working context and hard stops; it points to the canonical technical documents.
-- `docs/decisions/`: records for significant decisions.
+- `docs/DECISIONS.md`: one short entry per significant decision.
 - `docs/data_card.md`: dataset facts, revision, approval metadata, and audit summary.
 - `docs/model_card.md`: model description, intended use, evaluation summary, and limitations.
 
@@ -158,7 +158,7 @@ Each technical topic has one canonical location. Other documents link to it inst
 
 Project documents are frozen after kickoff. Change a document only through a Pull Request.
 
-If an approved decision changes, the PR must include a decision record in `docs/decisions/` explaining the change. Do not silently rewrite an accepted decision. The decision record is the canonical explanation of why the decision changed.
+If an approved decision changes, the same PR adds a line to `docs/DECISIONS.md` explaining why. Do not silently rewrite an accepted decision.
 
 ### Team sync
 
@@ -177,9 +177,7 @@ S0 is complete only when the following are checked:
 - [ ] Repository, environment, CI, and team workflow are ready.
 - [ ] Protected `main` is configured and tested, including the required status check and administrator-bypass setting.
 - [ ] ThyroidXL download and access have been tested.
-- [ ] `docs/decisions/001-official-split.md` exists and records the conditional official-test-split decision.
-- [ ] `docs/decisions/002-drop-tn5000.md` exists and records the TN5000 exclusion.
-- [ ] `docs/decisions/003-no-mlflow-wandb.md` exists and records the no-MLflow/W&B decision.
+- [ ] `docs/DECISIONS.md` exists and records the conditional official-test-split, TN5000 exclusion and no-MLflow/W&B decisions.
 - [ ] `docs/data_card.md` records the approval metadata, dataset commit SHA, and pointer to the private provider correspondence. The original email and complete access conditions are stored in restricted `ThyroVision-Private/governance/`.
 - [ ] CPU PyTorch wheel source and lockfile resolution are verified.
 - [ ] Colab environment is tested: torch version, extras installation, and preservation of Colab's GPU-enabled PyTorch are confirmed.
@@ -192,14 +190,14 @@ If a required S0 check cannot be completed, mark it Pending or To be verified an
 
 ## 10. Project-Level Decisions
 
-- ThyroidXL is the sole V1 dataset. TN5000 is not used; see `docs/decisions/002-drop-tn5000.md`.
-- The official ThyroidXL test split is retained only if the S1 audit verifies patient independence and valid image assignments. If the audit fails, stop and open a new decision record before proceeding with an alternative split strategy; see `docs/decisions/001-official-split.md`.
+- ThyroidXL is the sole V1 dataset. TN5000 is not used; see `docs/DECISIONS.md`.
+- The official ThyroidXL test split is retained only if the S1 audit verifies patient independence and valid image assignments. If the audit fails, stop and open a new decision record before proceeding with an alternative split strategy; see `docs/DECISIONS.md`.
 - There is no external validation. Results must be presented as single-dataset findings.
 - Google Colab is the primary GPU environment; Kaggle is the backup.
 - Local development, Docker, and CI use CPU-only PyTorch. GPU-enabled PyTorch is reserved for Colab training.
 - Checkpoints and restricted experiment artifacts stay in private Google Drive storage. Dataset images are downloaded directly from the authorized source to each Colab session's local disk.
 - The application accepts one or more images from one patient per request, with a configured maximum.
-- No MLflow or Weights & Biases in V1; see `docs/decisions/003-no-mlflow-wandb.md`.
+- No MLflow or Weights & Biases in V1; see `docs/DECISIONS.md`.
 - No additional infrastructure or tracking platform is added without a concrete need.
 
 Dataset governance and release restrictions are detailed in `ML_PROTOCOL.md` — Dataset and Governance.

@@ -61,7 +61,7 @@ Published counts are references, not ground truth. Use audited files for actual 
 
 Use the official ThyroidXL test split as the internal test set, provided the S1 audit confirms patient independence and valid image assignments.
 
-If the official test-split audit fails, stop. Do not substitute a different split or proceed with training until the team reviews the failure and records a new decision in `docs/decisions/`.
+If the official test-split audit fails, stop. Do not substitute a different split or proceed with training until the team reviews the failure and records a new decision in `docs/DECISIONS.md`.
 
 For validation:
 

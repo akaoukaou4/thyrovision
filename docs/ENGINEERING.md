@@ -72,7 +72,7 @@ thyrovision/
 │   └── colab_train.ipynb
 ├── tests/
 ├── docs/
-│   ├── decisions/
+│   ├── DECISIONS.md
 │   ├── data_card.md
 │   └── model_card.md
 ├── .github/
@@ -151,7 +151,7 @@ Each run saves the exact configuration and its hash. Never overwrite an existing
 
 Use one `run_summary.json` per experiment. Its canonical schema is defined in `ML_PROTOCOL.md` — Experiment Design and Reproducibility.
 
-Do not add MLflow or Weights & Biases in V1. See `docs/decisions/003-no-mlflow-wandb.md`.
+Do not add MLflow or Weights & Biases in V1. See `docs/DECISIONS.md`.
 
 ### Private storage
 

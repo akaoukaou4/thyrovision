@@ -19,7 +19,7 @@ One canonical home for each topic. Never copy technical details between homes.
 - Goals, scope, scope cuts, roles, timeline, risks, project governance and document freeze rule: `PROJECT.md` — Documentation and Governance.
 - Dataset governance, audit, split, preprocessing, models, training, metrics, calibration, Grad-CAM: `ML_PROTOCOL.md` — relevant topic heading.
 - Repo structure, environment, CI, tests, Git workflow, inference interface, app, Docker, logging: `ENGINEERING.md` — relevant topic heading.
-- Why an important decision was made: `docs/decisions/` — one file per decision; never edit an accepted one, supersede it.
+- Why an important decision was made: `docs/DECISIONS.md` — one line per decision; add a new line instead of rewriting an old one.
 - Tasks, owners, due dates, status, current stage: GitHub Issues and Projects (never in this file).
 - Dataset facts (counts, revision, approval metadata and access restrictions): `docs/data_card.md`.
 - Model description, evaluation summary, intended use and limitations: `docs/model_card.md`.
