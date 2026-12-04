@@ -1,5 +1,5 @@
 # Data and artifacts (restricted: never commit)
-data/
+/data/
 outputs/
 *.pt
 *.pth
