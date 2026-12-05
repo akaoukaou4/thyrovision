@@ -25,6 +25,7 @@ class ThyroidDataset(Dataset):
         if split not in self.VALID_SPLITS:
             raise ValueError(f"Invalid split: {split}")
 
+        self.split = split
         self.image_root = Path(image_root)
         self.labels_by_patient = labels_by_patient
         self.samples: list[dict[str, str]] = []
@@ -44,6 +45,9 @@ class ThyroidDataset(Dataset):
                 if row["split"] == split:
                     self.samples.append(row)
 
+        if not self.samples:
+            raise ValueError(f"Empty split: {split}")
+
         for sample in self.samples:
             patient_id = sample["patient_id"]
             if patient_id not in self.labels_by_patient:
@@ -53,16 +57,21 @@ class ThyroidDataset(Dataset):
             if label not in (0, 1):
                 raise ValueError(f"Invalid binary label for patient: {patient_id}")
 
-            image_path = self.image_root / sample["image_id"]
+            image_path = self._image_path(sample["image_id"])
             if not image_path.is_file():
                 raise FileNotFoundError(image_path)
+
+    def _image_path(self, image_id: str) -> Path:
+        """Resolve root/(test if split == 'test' else train)/images/<image_id>.png."""
+        folder = "test" if self.split == "test" else "train"
+        return self.image_root / folder / "images" / f"{image_id}.png"
 
     def __len__(self) -> int:
         return len(self.samples)
 
     def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, str, str]:
         sample = self.samples[index]
-        image_path = self.image_root / sample["image_id"]
+        image_path = self._image_path(sample["image_id"])
 
         image = preprocess(image_path)
         label = torch.tensor(
