@@ -22,6 +22,7 @@ class ExperimentConfig:
     lr_finetune: float | None
     patience: int | None
     max_epochs: int | None  # null until the S2 benchmark sets the epoch cap
+    head_epochs: int | None  # null until the S2 benchmark sets the head-only length
     logreg_max_iter: int | None
 
 
@@ -48,7 +49,7 @@ def validate(cfg: ExperimentConfig) -> None:
         raise ValueError("num_workers must be an integer >= 0")
 
     if cfg.model == "logistic_regression":
-        for key in ("lr_head", "lr_finetune", "patience", "max_epochs"):
+        for key in ("lr_head", "lr_finetune", "patience", "max_epochs", "head_epochs"):
             if getattr(cfg, key) is not None:
                 raise ValueError(f"{key} must be null for logistic_regression")
         if not _is_int(cfg.logreg_max_iter) or cfg.logreg_max_iter < 1:
@@ -64,6 +65,10 @@ def validate(cfg: ExperimentConfig) -> None:
             not _is_int(cfg.max_epochs) or cfg.max_epochs < 1
         ):
             raise ValueError("max_epochs must be null or an integer >= 1")
+        if cfg.head_epochs is not None and (
+            not _is_int(cfg.head_epochs) or cfg.head_epochs < 1
+        ):
+            raise ValueError("head_epochs must be null or an integer >= 1")
         if cfg.logreg_max_iter is not None:
             raise ValueError("logreg_max_iter must be null for deep models")
 

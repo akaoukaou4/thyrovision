@@ -19,6 +19,7 @@ VALID = {
     "lr_finetune": 0.0001,
     "patience": 3,
     "max_epochs": None,
+    "head_epochs": None,
     "logreg_max_iter": None,
 }
 
@@ -97,4 +98,27 @@ def test_non_mapping_raises(tmp_path):
     path = tmp_path / "c.yaml"
     path.write_text("- a\n- b\n", encoding="utf-8")
     with pytest.raises(TypeError, match="mapping"):
+        load_config(path)
+
+
+def test_head_epochs_can_be_set(tmp_path):
+    assert load_config(_write(tmp_path, head_epochs=2)).head_epochs == 2
+
+
+def test_head_epochs_must_be_positive(tmp_path):
+    with pytest.raises(ValueError, match="head_epochs"):
+        load_config(_write(tmp_path, head_epochs=0))
+
+
+def test_logistic_regression_rejects_head_epochs(tmp_path):
+    path = _write(
+        tmp_path,
+        model="logistic_regression",
+        lr_head=None,
+        lr_finetune=None,
+        patience=None,
+        logreg_max_iter=1000,
+        head_epochs=2,
+    )
+    with pytest.raises(ValueError, match="head_epochs"):
         load_config(path)

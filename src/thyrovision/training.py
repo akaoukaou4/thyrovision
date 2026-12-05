@@ -8,12 +8,13 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from sklearn.metrics import roc_auc_score
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import log_loss, roc_auc_score
 from torch import nn
 from torch.utils.data import DataLoader
 
 from thyrovision.config import ExperimentConfig, validate
-from thyrovision.models import head_parameters, set_backbone_trainable
+from thyrovision.models import build_model, head_parameters, set_backbone_trainable
 from thyrovision.postprocess import aggregate_by_patient
 
 BATCH_NORM_TYPES = (nn.BatchNorm1d, nn.BatchNorm2d, nn.BatchNorm3d)
@@ -129,6 +130,7 @@ def _rng_state() -> dict:
         "python": random.getstate(),
         "numpy": np.random.get_state(),
         "torch": torch.get_rng_state(),
+        "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
     }
 
 
@@ -136,6 +138,13 @@ def _set_rng_state(state: dict) -> None:
     random.setstate(state["python"])
     np.random.set_state(state["numpy"])
     torch.set_rng_state(state["torch"].cpu())
+    cuda = state.get("cuda")  # absent in older checkpoints
+    if (
+        cuda is not None
+        and torch.cuda.is_available()
+        and len(cuda) == torch.cuda.device_count()
+    ):
+        torch.cuda.set_rng_state_all([s.cpu() for s in cuda])
 
 
 def save_checkpoint(
@@ -174,17 +183,22 @@ def fit(
     val_loader: DataLoader,
     cfg: ExperimentConfig,
     out_dir: str | Path,
-    head_epochs: int,
+    head_epochs: int | None = None,
     resume_from: str | Path | None = None,
 ) -> list[dict]:
     """Head-only stage, then fine-tuning; early stopping on validation AUROC.
 
+    head_epochs comes from the config unless passed explicitly (the argument wins).
     Stage 1 ends after head_epochs or when patience runs out; stage 2 ends at
     max_epochs or when patience runs out. Every epoch writes a new checkpoint
     epoch_NNN.pt, and every improvement also writes best_epoch_NNN.pt.
     """
     if cfg.max_epochs is None:
         raise ValueError("max_epochs must be set (override it or use the S2 caps)")
+    if head_epochs is None:
+        head_epochs = cfg.head_epochs
+    if head_epochs is None:
+        raise ValueError("head_epochs must be set (pass it or set it in the config)")
     if head_epochs < 1:
         raise ValueError("head_epochs must be >= 1")
     out_dir = Path(out_dir)
@@ -254,3 +268,52 @@ def fit(
                 state,
             )
     return state["history"]
+
+
+def feature_extractor(pretrained: bool = True) -> nn.Module:
+    """Frozen ResNet50 without its head: outputs 2048 features per image."""
+    model = build_model("resnet50", pretrained=pretrained)
+    model.fc = nn.Identity()
+    return model
+
+
+@torch.no_grad()
+def extract_features(
+    extractor: nn.Module, loader: DataLoader
+) -> tuple[np.ndarray, list[str], np.ndarray]:
+    """Per-image features, patient ids and labels (extractor in eval mode)."""
+    extractor.eval()
+    features: list[np.ndarray] = []
+    patient_ids: list[str] = []
+    labels: list[float] = []
+    for images, batch_labels, batch_patients, _image_ids in loader:
+        features.append(extractor(images).flatten(1).numpy())
+        patient_ids.extend(batch_patients)
+        labels.extend(batch_labels.tolist())
+    if not features:
+        raise ValueError("Empty loader")
+    return np.concatenate(features), patient_ids, np.asarray(labels)
+
+
+def fit_baseline(
+    extractor: nn.Module,
+    train_loader: DataLoader,
+    val_loader: DataLoader,
+    cfg: ExperimentConfig,
+) -> tuple[LogisticRegression, dict[str, float]]:
+    """M0: logistic regression on frozen features, patient-level validation AUROC."""
+    if cfg.model != "logistic_regression":
+        raise ValueError("fit_baseline needs a logistic_regression config")
+    x_train, _train_patients, y_train = extract_features(extractor, train_loader)
+    x_val, val_patients, y_val = extract_features(extractor, val_loader)
+    classifier = LogisticRegression(max_iter=cfg.logreg_max_iter)
+    classifier.fit(x_train, y_train.astype(int))
+    train_loss = log_loss(
+        y_train.astype(int), classifier.predict_proba(x_train)[:, 1], labels=[0, 1]
+    )
+    val_probs = classifier.predict_proba(x_val)[:, 1]
+    metrics = {
+        "train_log_loss": float(train_loss),
+        "val_auroc": validation_auroc(val_patients, val_probs, y_val),
+    }
+    return classifier, metrics
