@@ -40,7 +40,7 @@ class SyntheticImages(Dataset):
         return self.x[i], label, self.patients[i], f"i{i}"
 
 
-def smoke_deep(cfg: ExperimentConfig) -> None:
+def smoke_deep(cfg: ExperimentConfig, device: str = "cpu") -> None:
     cfg = apply_overrides(cfg, num_workers=0, max_epochs=2)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -55,7 +55,14 @@ def smoke_deep(cfg: ExperimentConfig) -> None:
             train = DataLoader(data, batch_size=2, shuffle=False)
             val = DataLoader(data, batch_size=2)
             runs[name] = fit(
-                model, train, val, cfg, root / name, head_epochs=1, resume_from=resume
+                model,
+                train,
+                val,
+                cfg,
+                root / name,
+                head_epochs=1,
+                resume_from=resume,
+                device=device,
             )
             for row in runs[name]:
                 print(name, row)
@@ -70,11 +77,12 @@ def smoke_deep(cfg: ExperimentConfig) -> None:
         print("Resume check OK")
 
 
-def smoke_baseline(cfg: ExperimentConfig) -> None:
+def smoke_baseline(cfg: ExperimentConfig, device: str = "cpu") -> None:
     set_seed(cfg.seed)
     data = SyntheticImages()
     loader = DataLoader(data, batch_size=2, shuffle=False)
-    _, metrics = fit_baseline(feature_extractor(pretrained=False), loader, loader, cfg)
+    extractor = feature_extractor(pretrained=False)
+    _, metrics = fit_baseline(extractor, loader, loader, cfg, device=device)
     print("train_log_loss:", metrics["train_log_loss"])
     print("val_auroc:", metrics["val_auroc"])
     print("Baseline smoke OK (no checkpoint resume for logistic regression)")
@@ -84,14 +92,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--smoke", action="store_true")
+    parser.add_argument("--device", default="cpu", help="cpu (default) or cuda")
     args = parser.parse_args()
     if not args.smoke:
         parser.error("only --smoke is implemented (no real-data training yet)")
+    if args.device.startswith("cuda") and not torch.cuda.is_available():
+        parser.error("CUDA is not available on this machine")
     cfg = load_config(args.config)
     if cfg.model == "logistic_regression":
-        smoke_baseline(cfg)
+        smoke_baseline(cfg, args.device)
     else:
-        smoke_deep(cfg)
+        smoke_deep(cfg, args.device)
 
 
 if __name__ == "__main__":
