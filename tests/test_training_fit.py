@@ -54,6 +54,7 @@ def _cfg(max_epochs, patience=50):
         lr_finetune=0.001,
         patience=patience,
         max_epochs=max_epochs,
+        head_epochs=None,
         logreg_max_iter=None,
     )
 
@@ -126,3 +127,28 @@ def test_max_epochs_is_required(tmp_path):
     data = Synthetic()
     with pytest.raises(ValueError, match="max_epochs"):
         fit(Tiny(), DataLoader(data), DataLoader(data), cfg, tmp_path, head_epochs=1)
+
+
+def _loaders():
+    data = Synthetic()
+    return DataLoader(data, batch_size=2, shuffle=True), DataLoader(data, batch_size=4)
+
+
+def test_head_epochs_comes_from_config(tmp_path):
+    cfg = dataclasses.replace(_cfg(3), head_epochs=1)
+    train, val = _loaders()
+    history = fit(Tiny(), train, val, cfg, tmp_path)
+    assert [h["stage"] for h in history] == ["head", "finetune", "finetune"]
+
+
+def test_explicit_head_epochs_wins_over_config(tmp_path):
+    cfg = dataclasses.replace(_cfg(3), head_epochs=1)
+    train, val = _loaders()
+    history = fit(Tiny(), train, val, cfg, tmp_path, head_epochs=2)
+    assert [h["stage"] for h in history] == ["head", "head", "finetune"]
+
+
+def test_head_epochs_missing_everywhere_raises(tmp_path):
+    train, val = _loaders()
+    with pytest.raises(ValueError, match="head_epochs"):
+        fit(Tiny(), train, val, _cfg(1), tmp_path)
