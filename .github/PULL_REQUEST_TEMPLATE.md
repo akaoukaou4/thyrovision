@@ -11,4 +11,4 @@ Command and result, and on whose machine:
 - [ ] `python scripts/check.py` passes
 - [ ] No datasets, images, patient data, manifests, checkpoints or secrets
 - [ ] Every number says which split it comes from
-- [ ] I can explain every line (substantial AI use is logged)
+- [ ] I can explain every line

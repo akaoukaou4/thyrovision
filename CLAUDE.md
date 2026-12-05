@@ -40,7 +40,7 @@ Use this as the Claude project instructions. Same text lives in the repo.
 4. No training on real data until verify_split passes on the real data.
 5. No clinical claims. Grad-CAM shows where the model looked, not that it is right.
 6. Never commit on main. Branch `feat/<issue>-<name>`. Run `git status` and `git branch --show-current` before each commit. Do not push or merge unless I say so in that message.
-7. I must be able to explain my work by the end of the task (see the understanding session). Each PR description has one line "AI use: ..." (what the AI helped with, what I checked myself).
+7. I must be able to explain my work by the end of the task (see the understanding session).
 
 ## Finishing a task
 
