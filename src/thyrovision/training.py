@@ -57,11 +57,13 @@ def run_epoch(
     loss_fn: nn.Module,
     optimizer: torch.optim.Optimizer,
     head_only: bool,
+    device: str = "cpu",
 ) -> float:
     """One training epoch. Returns the mean loss per image."""
     set_train_mode(model, head_only)
     total, count = 0.0, 0
     for images, labels, _patient_ids, _image_ids in loader:
+        images, labels = images.to(device), labels.to(device)
         optimizer.zero_grad()
         logits = model(images).squeeze(1)
         loss = loss_fn(logits, labels)
@@ -76,7 +78,7 @@ def run_epoch(
 
 @torch.no_grad()
 def predict(
-    model: nn.Module, loader: DataLoader
+    model: nn.Module, loader: DataLoader, device: str = "cpu"
 ) -> tuple[list[str], np.ndarray, np.ndarray]:
     """Per-image patient ids, probabilities and labels (model in eval mode)."""
     model.eval()
@@ -84,7 +86,7 @@ def predict(
     probs: list[float] = []
     labels: list[float] = []
     for images, batch_labels, batch_patients, _image_ids in loader:
-        batch_probs = torch.sigmoid(model(images).squeeze(1))
+        batch_probs = torch.sigmoid(model(images.to(device)).squeeze(1)).cpu()
         patient_ids.extend(batch_patients)
         probs.extend(batch_probs.tolist())
         labels.extend(batch_labels.tolist())
@@ -174,7 +176,7 @@ def save_checkpoint(
 
 def load_checkpoint(path: str | Path) -> dict:
     """Load one of our own checkpoints (trusted local file, not downloaded)."""
-    return torch.load(Path(path), weights_only=False)
+    return torch.load(Path(path), map_location="cpu", weights_only=False)
 
 
 def fit(
@@ -185,6 +187,7 @@ def fit(
     out_dir: str | Path,
     head_epochs: int | None = None,
     resume_from: str | Path | None = None,
+    device: str = "cpu",
 ) -> list[dict]:
     """Head-only stage, then fine-tuning; early stopping on validation AUROC.
 
@@ -203,6 +206,7 @@ def fit(
         raise ValueError("head_epochs must be >= 1")
     out_dir = Path(out_dir)
     loss_fn = nn.BCEWithLogitsLoss()
+    model.to(device)  # before any optimizer is created
 
     state: dict = {
         "epoch": 0,
@@ -227,9 +231,14 @@ def fit(
         epoch = state["epoch"] + 1
         stage = state["stage"]
         train_loss = run_epoch(
-            model, train_loader, loss_fn, optimizer, head_only=stage == "head"
+            model,
+            train_loader,
+            loss_fn,
+            optimizer,
+            head_only=stage == "head",
+            device=device,
         )
-        auroc = validation_auroc(*predict(model, val_loader))
+        auroc = validation_auroc(*predict(model, val_loader, device))
         scheduler.step()
 
         improved = auroc > state["best_auroc"]
@@ -279,7 +288,7 @@ def feature_extractor(pretrained: bool = True) -> nn.Module:
 
 @torch.no_grad()
 def extract_features(
-    extractor: nn.Module, loader: DataLoader
+    extractor: nn.Module, loader: DataLoader, device: str = "cpu"
 ) -> tuple[np.ndarray, list[str], np.ndarray]:
     """Per-image features, patient ids and labels (extractor in eval mode)."""
     extractor.eval()
@@ -287,7 +296,7 @@ def extract_features(
     patient_ids: list[str] = []
     labels: list[float] = []
     for images, batch_labels, batch_patients, _image_ids in loader:
-        features.append(extractor(images).flatten(1).numpy())
+        features.append(extractor(images.to(device)).flatten(1).cpu().numpy())
         patient_ids.extend(batch_patients)
         labels.extend(batch_labels.tolist())
     if not features:
@@ -300,12 +309,16 @@ def fit_baseline(
     train_loader: DataLoader,
     val_loader: DataLoader,
     cfg: ExperimentConfig,
+    device: str = "cpu",
 ) -> tuple[LogisticRegression, dict[str, float]]:
     """M0: logistic regression on frozen features, patient-level validation AUROC."""
     if cfg.model != "logistic_regression":
         raise ValueError("fit_baseline needs a logistic_regression config")
-    x_train, _train_patients, y_train = extract_features(extractor, train_loader)
-    x_val, val_patients, y_val = extract_features(extractor, val_loader)
+    extractor.to(device)
+    x_train, _train_patients, y_train = extract_features(
+        extractor, train_loader, device
+    )
+    x_val, val_patients, y_val = extract_features(extractor, val_loader, device)
     classifier = LogisticRegression(max_iter=cfg.logreg_max_iter)
     classifier.fit(x_train, y_train.astype(int))
     train_loss = log_loss(
