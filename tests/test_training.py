@@ -68,6 +68,7 @@ def _config():
         lr_finetune=0.0001,
         patience=3,
         max_epochs=None,
+        head_epochs=None,
         logreg_max_iter=None,
     )
 
