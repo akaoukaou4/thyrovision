@@ -13,8 +13,9 @@ re-run by another team member. "Pending" = not proven yet.
 | Access granted by | the repo authors (`VNPT-AI/ThyroidXL`), through Hugging Face |
 | Approval date | 2026-10-30 |
 | Approval evidence | original notification email, stored privately in Drive `ThyroVision-Private/governance/` |
-| Licence | Pending (not stated in the approval email) |
-| Conditions of use | Pending (not stated in the approval email) |
+| Licence | Pending. Not stated on the dataset page or in the README metadata (checked by Ishak, 2026-12-05). Project rule meanwhile: educational use only, no redistribution of images |
+| Conditions of use | Pending. Access is gated and was granted by the repo authors; the access form text is not viewable after approval |
+| Citation | Duong et al., "ThyroidXL: Advancing Thyroid Nodule Diagnosis with an Expert-Labeled, Pathology-Validated Dataset", 2025, doi:10.1007/978-3-032-05182-0_60 |
 | Copy used | each member's own authorized copy; images are never shared or committed |
 
 ## Observed counts (revision above, laptop copy)
@@ -64,7 +65,21 @@ re-run by another team member. "Pending" = not proven yet.
 
 - Class imbalance: about 74% of train patients and 52% of test patients are benign.
   Image level: 74% benign in train, 53% in test.
-- Shortcut inspection (text, calipers, borders, watermarks, scanner patterns): Pending.
+- Shortcut inspection, visual (Ishak, own screen): random sample, seed 42, 25 images per
+  class and per split (100 of 11,635 images, under 1%). Overlaid text, annotations,
+  calipers, unusual borders, watermarks/logos: 0 of 25 in each group. Image-format
+  differences: 2/25 train benign, 2/25 train malignant, 3/25 test benign, 2/25 test
+  malignant. One test malignant image showed a vertical graduated scale on the right
+  edge; not seen in the other 99 sampled images. Doubtful cases: 0. This sample cannot
+  exclude rarer artifacts.
+- Shortcut inspection, image sizes over all 11,635 images (script, Ishak's laptop):
+  one size, 727x532, dominates in every group (train benign 93.8%, train malignant
+  88.1%, test benign 94.6%, test malignant 90.7%). Other sizes: 86, 61, 23 and 21
+  distinct sizes in the four groups. The share of other sizes is slightly higher for
+  malignant (11.9% train, 9.3% test) than for benign (6.2% train, 5.4% test). Weak
+  signal; cause not known. Image size is a possible shortcut: the preprocessing keeps
+  the aspect ratio, so shape stays visible to the model.
+- Absence of a visible shortcut is not proof that a model does not use one.
 - 5 JSON files do not follow the image naming pattern (in `stats`, `trees`, `test`,
   `train`). They were not counted. Their content is not verified.
 - Over the whole folder tree, 7 images had no JSON and 5 JSON had no image. Not
