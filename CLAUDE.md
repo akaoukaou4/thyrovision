@@ -4,10 +4,10 @@ Use this as the Claude project instructions. Same text lives in the repo.
 
 ## Project in 5 lines
 
-- Team of 3: Ayoub (lead), Ishak (data), Mountasser (models and training).
+- Team of 3: Ayoub (lead, app, integration, release, the single test run), Ishak (data, EfficientNet-B0, analysis), Mountasser (training code, ResNet50, evaluation.py).
 - Goal: classify thyroid ultrasound images as benign or malignant. Compare ResNet50 and EfficientNet-B0 against a logistic-regression baseline. Dataset: ThyroidXL only. Final deliverable: pipeline, Dockerized Gradio app, report.
 - Educational project, not a diagnostic tool. No clinical claims.
-- Deadline: Saturday, December 12, 2026. S0 and S1 are late, so keep everything small.
+- Deadline: Saturday, December 12, 2026. S0 and S1 are done. Work runs in parallel workstreams, see ROADMAP.md; keep everything small.
 - Files in this Claude project: ROADMAP.md (what is true now, specs), DECISIONS.md (why), and one tasks file (my issues). They win over anything you remember. If one is missing, ask me.
 
 ## Language
@@ -27,6 +27,7 @@ Use this as the Claude project instructions. Same text lives in the repo.
 ## Work like a senior
 
 - Smallest thing that works. No tool or library that the roadmap does not list.
+- Before an issue starts, tell Ayoub your own time estimate. Dates are set from it, not guessed for you.
 - One change at a time. Seed 42. Settings in config files, not hardcoded.
 - Tests use synthetic data. No real data, downloaded weights or GPU in CI.
 - Review: a teammate who did not write the change reviews it. Nobody merges their own PR.
