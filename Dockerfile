@@ -26,5 +26,6 @@ USER appuser
 
 EXPOSE 7860
 
-# Placeholder until the app exists (issue step 3).
-CMD ["python", "-c", "import thyrovision; print('thyrovision image OK')"]
+# Model name and checkpoint come from THYROVISION_MODEL and THYROVISION_CHECKPOINT.
+# The checkpoint is a mounted volume, never inside the image.
+CMD ["python", "-m", "thyrovision.app"]
