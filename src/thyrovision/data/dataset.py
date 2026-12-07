@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import csv
+from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
 
 import torch
+from PIL import Image
 from torch.utils.data import Dataset
 
-from thyrovision.data.preprocessing import preprocess
+from thyrovision.data.preprocessing import load_image, preprocess
 
 
 class ThyroidDataset(Dataset):
@@ -21,6 +23,7 @@ class ThyroidDataset(Dataset):
         image_root: str | Path,
         split: str,
         labels_by_patient: dict[str, int],
+        augment: Callable[[Image.Image], Image.Image] | None = None,
     ) -> None:
         if split not in self.VALID_SPLITS:
             raise ValueError(f"Invalid split: {split}")
@@ -28,6 +31,7 @@ class ThyroidDataset(Dataset):
         self.split = split
         self.image_root = Path(image_root)
         self.labels_by_patient = labels_by_patient
+        self.augment = augment
         self.samples: list[dict[str, str]] = []
 
         with Path(manifest_path).open("r", encoding="utf-8", newline="") as file:
@@ -73,7 +77,10 @@ class ThyroidDataset(Dataset):
         sample = self.samples[index]
         image_path = self._image_path(sample["image_id"])
 
-        image = preprocess(image_path)
+        if self.augment is None:
+            image = preprocess(image_path)
+        else:
+            image = preprocess(self.augment(load_image(image_path)))
         label = torch.tensor(
             self.labels_by_patient[sample["patient_id"]],
             dtype=torch.float32,

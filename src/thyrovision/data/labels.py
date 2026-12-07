@@ -17,18 +17,23 @@ SPLITS = ("train", "test")
 _NAME = re.compile(r"^(\d+)_([0-9A-Fa-f]+)_(\d+)$")
 
 
-def read_patient_labels(dataset_root: Path) -> dict[str, int]:
-    """Return {patient_id: 0 (benign) or 1 (malignant)} for train and test.
+def read_patient_labels(
+    dataset_root: Path, splits: tuple[str, ...] = SPLITS
+) -> dict[str, int]:
+    """Return {patient_id: 0 (benign) or 1 (malignant)} for the given splits.
 
-    The patient id is the first block of the file name, kept as a string.
+    Default splits: train and test. The patient id is the first block of the file
+    name, kept as a string.
     Files whose name does not match the image pattern are skipped.
     Raises ValueError on an unknown label, on a patient whose images carry
     different labels, or when no label file is found.
     """
+    if not splits or set(splits) - set(SPLITS):
+        raise ValueError(f"splits must be a non-empty subset of {SPLITS}")
     root = Path(dataset_root)
     found: dict[str, set[int]] = defaultdict(set)
     unknown = 0
-    for split in SPLITS:
+    for split in splits:
         folder = root / split / "labels_orig"
         if not folder.is_dir():
             raise FileNotFoundError(f"missing folder: {split}/labels_orig")
