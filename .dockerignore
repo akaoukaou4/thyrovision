@@ -1,0 +1,26 @@
+# VCS and CI
+.git
+.github
+
+# Python and tool caches
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache
+
+# Never in an image: data, outputs, checkpoints, secrets
+data/
+outputs/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.csv
+.env
+.env.*
+*PRIVATE*
+
+# Not needed to run the app
+tests/
+docs/
