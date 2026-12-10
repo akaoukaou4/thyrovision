@@ -168,7 +168,7 @@ Starting values (same for both deep models, changed only on validation evidence)
 
 | Who | Work |
 |---|---|
-| Ayoub | App, Dockerfile, CI, `inference.py`, integration and release. Epoch caps and model choice on validation evidence. The single test run. |
+| Ayoub | App, Dockerfile, CI, `inference.py`, integration and release. Epoch caps and model choice on validation evidence. Writes the command and fixed values for the single test run, and verifies its output. |
 | Ishak | First real Colab run on the data side. Train EfficientNet-B0. Error analysis, Grad-CAM, clean-machine reproduction. |
 | Mountasser | Real-data `train.py`, M0, benchmark. Train ResNet50. `evaluation.py`. |
 
@@ -177,7 +177,7 @@ Both models are trained with the same code and configs, each on its own Colab se
 ## Evaluation rules
 
 - One `evaluation.py` for both models: patient-level metrics, bootstrap confidence intervals (resampling patients, seed 42), calibration. The temperature is fitted on validation only.
-- Each person runs it on the validation split for their own model. The test split is opened once, by Ayoub, with both final models, after the model choice on validation.
+- Each person runs it on the validation split for their own model. The test split is opened once, for both final models, by Ishak under Ayoub's written command (`--final` with `--threshold` and `--temperature` fitted on validation and recorded first); Ayoub verifies the output.
 
 ## Open items
 
