@@ -4,7 +4,7 @@ Use this as the Claude project instructions. Same text lives in the repo.
 
 ## Project in 5 lines
 
-- Team of 3: Ayoub (lead, app, integration, release, the single test run), Ishak (data, EfficientNet-B0, analysis), Mountasser (training code, ResNet50, evaluation.py).
+- Team of 3: Ayoub (lead, app, integration, release, verifies the single test run), Ishak (data, EfficientNet-B0, analysis, runs the single test run under Ayoub's written command), Mountasser (training code, ResNet50, evaluation.py).
 - Goal: classify thyroid ultrasound images as benign or malignant. Compare ResNet50 and EfficientNet-B0 against a logistic-regression baseline. Dataset: ThyroidXL only. Final deliverable: pipeline, Dockerized Gradio app, report.
 - Educational project, not a diagnostic tool. No clinical claims.
 - Deadline: Saturday, December 12, 2026. S0 and S1 are done. Work runs in parallel workstreams, see ROADMAP.md; keep everything small.
