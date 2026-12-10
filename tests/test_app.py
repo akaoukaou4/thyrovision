@@ -1,44 +1,50 @@
-"""App tests: synthetic images and random weights only. No server is started."""
+"""App tests: no server is started, no real data."""
 
-import numpy as np
 import pytest
-import torch
-from PIL import Image
 
-from thyrovision.app import NOTICE, build_app, load_model, predict_malignant
-
-
-def _image(mode: str) -> Image.Image:
-    rng = np.random.default_rng(42)
-    shape = (60, 80) if mode == "L" else (60, 80, 3)
-    return Image.fromarray(rng.integers(0, 255, shape, dtype=np.uint8), mode=mode)
+from thyrovision.app import (
+    NOTICE,
+    build_app,
+    build_description,
+    parse_temperature,
+)
+from thyrovision.inference import load_model
 
 
-@pytest.mark.parametrize("mode", ["L", "RGB"])
-def test_predict_is_a_probability(mode):
-    torch.manual_seed(42)
-    model = load_model("efficientnet_b0")
-    p = predict_malignant(model, _image(mode))
-    assert 0.0 <= p <= 1.0
+def test_notice_says_not_a_diagnostic_tool():
+    assert "not a diagnostic tool" in NOTICE
 
 
-def test_checkpoint_round_trip(tmp_path):
-    torch.manual_seed(42)
-    model = load_model("efficientnet_b0")
-    path = tmp_path / "ckpt.pt"
-    torch.save({"model": model.state_dict()}, path)
-    loaded = load_model("efficientnet_b0", path)
-    image = _image("L")
-    assert predict_malignant(loaded, image) == predict_malignant(model, image)
+def test_description_without_checkpoint_says_random_weights():
+    text = build_description(checkpoint_loaded=False, temperature=None)
+    assert "RANDOM" in text
+    assert "not calibrated" in text
 
 
-def test_unknown_model_name_fails():
+def test_description_with_checkpoint_and_no_temperature_is_uncalibrated():
+    text = build_description(checkpoint_loaded=True, temperature=None)
+    assert "RANDOM" not in text
+    assert "not calibrated" in text
+
+
+def test_description_with_temperature_names_it():
+    text = build_description(checkpoint_loaded=True, temperature=1.5)
+    assert "T = 1.5" in text
+    assert "not calibrated" not in text
+
+
+def test_parse_temperature():
+    assert parse_temperature(None) is None
+    assert parse_temperature("  ") is None
+    assert parse_temperature("1.25") == 1.25
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "abc", "nan", "inf"])
+def test_parse_temperature_rejects_bad_values(bad):
     with pytest.raises(ValueError):
-        load_model("not_a_model")
+        parse_temperature(bad)
 
 
 def test_app_builds_without_starting_a_server():
-    model = load_model("efficientnet_b0")
-    app = build_app(model, checkpoint_loaded=False)
+    app = build_app(load_model("efficientnet_b0"), checkpoint_loaded=False)
     assert hasattr(app, "launch")
-    assert "not a diagnostic tool" in NOTICE
