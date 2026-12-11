@@ -1,0 +1,167 @@
+"""Shared evaluation: patient-level AUROC with bootstrap CI, sensitivity, specificity.
+
+Numbers only. The threshold is picked on validation and only passed in for test.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+from sklearn.metrics import roc_auc_score, roc_curve
+from torch.utils.data import DataLoader
+
+from thyrovision.data.dataset import ThyroidDataset
+from thyrovision.data.labels import read_patient_labels
+from thyrovision.data.split import verify_manifest
+from thyrovision.models import build_model
+from thyrovision.postprocess import aggregate_by_patient
+from thyrovision.training import load_checkpoint, predict
+
+SEED = 42
+N_BOOT = 1000
+
+
+def check_mode(split: str, final: bool, threshold: float | None) -> None:
+    """Refuse every use of the test split that is not the single final run."""
+    if split not in ("validation", "test"):
+        raise SystemExit("split must be validation or test")
+    if split == "test" and not final:
+        raise SystemExit("the test split is refused without --final")
+    if final and split != "test":
+        raise SystemExit("--final is only for the test split")
+    if final and threshold is None:
+        raise SystemExit("--final needs --threshold (fitted on validation)")
+    if not final and threshold is not None:
+        raise SystemExit("--threshold is only for --final")
+
+
+def check_manifest(manifest: Path, dataset_root: Path, expected_sha256: str) -> dict:
+    """Refuse to continue on any manifest error or on a different sha256."""
+    errors, summary = verify_manifest(manifest, dataset_root)
+    if errors:
+        raise SystemExit("verify_manifest failed: " + "; ".join(errors))
+    if summary["sha256"] != expected_sha256.strip().lower():
+        raise SystemExit("manifest sha256 differs from --manifest-sha256")
+    return summary
+
+
+def patient_table(
+    patient_ids: list[str], probs: np.ndarray, labels: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Mean probability and label per patient, in the order of sorted patient ids."""
+    ids, mean_probs = aggregate_by_patient(patient_ids, probs)
+    by_patient: dict[str, float] = {}
+    for patient_id, label in zip(patient_ids, labels.tolist(), strict=True):
+        if by_patient.setdefault(patient_id, label) != label:
+            raise ValueError("A patient has images with different labels")
+    patient_labels = np.array([by_patient[i] for i in ids])
+    if len(set(patient_labels.tolist())) < 2:
+        raise ValueError("Both classes are needed among patients")
+    return np.asarray(mean_probs), patient_labels
+
+
+def youden_threshold(y: np.ndarray, p: np.ndarray) -> float:
+    """Threshold that maximizes sensitivity + specificity (Youden's J)."""
+    fpr, tpr, thresholds = roc_curve(y, p)
+    return float(thresholds[int(np.argmax(tpr - fpr))])
+
+
+def sensitivity_specificity(
+    y: np.ndarray, p: np.ndarray, threshold: float
+) -> tuple[float, float]:
+    """Sensitivity and specificity at a threshold (positive = malignant = 1)."""
+    predicted = p >= threshold
+    positive = y == 1
+    return float(predicted[positive].mean()), float((~predicted[~positive]).mean())
+
+
+def bootstrap_auroc_ci(
+    y: np.ndarray, p: np.ndarray, n_boot: int = N_BOOT, seed: int = SEED
+) -> tuple[float, float]:
+    """95% percentile interval, resampling patients. Single-class resamples are skipped."""
+    rng = np.random.default_rng(seed)
+    n = len(y)
+    values = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, n)
+        if len(np.unique(y[idx])) < 2:
+            continue
+        values.append(roc_auc_score(y[idx], p[idx]))
+    low, high = np.percentile(values, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def summarize(
+    split: str,
+    patient_ids: list[str],
+    probs: np.ndarray,
+    labels: np.ndarray,
+    threshold: float | None = None,
+) -> dict:
+    """Patient-level numbers. On test the threshold must be given, never picked."""
+    if split == "test" and threshold is None:
+        raise SystemExit("the threshold is never picked on test")
+    p, y = patient_table(patient_ids, probs, labels)
+    source = "given"
+    if threshold is None:
+        threshold = youden_threshold(y, p)
+        source = "fitted_on_validation"
+    sensitivity, specificity = sensitivity_specificity(y, p, threshold)
+    low, high = bootstrap_auroc_ci(y, p)
+    return {
+        "split": split,
+        "patients": len(y),
+        "images": len(patient_ids),
+        "auroc": float(roc_auc_score(y, p)),
+        "auroc_ci95": [low, high],
+        "n_boot": N_BOOT,
+        "seed": SEED,
+        "threshold": float(threshold),
+        "threshold_source": source,
+        "sensitivity": sensitivity,
+        "specificity": specificity,
+    }
+
+
+def evaluate_checkpoint(
+    model_name: str,
+    checkpoint: Path,
+    dataset_root: Path,
+    manifest: Path,
+    manifest_sha256: str,
+    split: str = "validation",
+    final: bool = False,
+    threshold: float | None = None,
+    device: str = "cpu",
+    num_workers: int = 0,
+    batch_size: int = 32,
+) -> dict:
+    """Run one checkpoint over one split and return numbers only."""
+    check_mode(split, final, threshold)
+    summary = check_manifest(manifest, dataset_root, manifest_sha256)
+    labels = read_patient_labels(
+        dataset_root, splits=("test",) if split == "test" else ("train",)
+    )
+    dataset = ThyroidDataset(manifest, dataset_root, split, labels)
+    loader = DataLoader(
+        dataset,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=device.startswith("cuda"),
+    )
+    model = build_model(model_name, pretrained=False)
+    state = load_checkpoint(checkpoint)
+    model.load_state_dict(state["model"])
+    model.to(device)
+    patient_ids, probs, image_labels = predict(model, loader, device=device)
+    result = summarize(split, patient_ids, probs, image_labels, threshold)
+    result.update(
+        {
+            "model": model_name,
+            "checkpoint_epoch": int(state["epoch"]),
+            "manifest_sha256": summary["sha256"],
+        }
+    )
+    return result
