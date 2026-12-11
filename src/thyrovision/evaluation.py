@@ -1,6 +1,8 @@
 """Shared evaluation: patient-level AUROC with bootstrap CI, sensitivity, specificity.
 
 Numbers only. The threshold is picked on validation and only passed in for test.
+The temperature, when given, is applied to the mean probability per patient before
+the threshold, so the threshold is always in the same (calibrated) scale.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from thyrovision.data.dataset import ThyroidDataset
 from thyrovision.data.labels import read_patient_labels
 from thyrovision.data.split import verify_manifest
 from thyrovision.models import build_model
-from thyrovision.postprocess import aggregate_by_patient
+from thyrovision.postprocess import aggregate_by_patient, apply_temperature
 from thyrovision.training import load_checkpoint, predict
 
 SEED = 42
@@ -98,11 +100,14 @@ def summarize(
     probs: np.ndarray,
     labels: np.ndarray,
     threshold: float | None = None,
+    temperature: float | None = None,
 ) -> dict:
     """Patient-level numbers. On test the threshold must be given, never picked."""
     if split == "test" and threshold is None:
         raise SystemExit("the threshold is never picked on test")
     p, y = patient_table(patient_ids, probs, labels)
+    if temperature is not None:
+        p = apply_temperature(p, temperature)
     source = "given"
     if threshold is None:
         threshold = youden_threshold(y, p)
@@ -119,6 +124,7 @@ def summarize(
         "seed": SEED,
         "threshold": float(threshold),
         "threshold_source": source,
+        "temperature": temperature,
         "sensitivity": sensitivity,
         "specificity": specificity,
     }
@@ -133,6 +139,7 @@ def evaluate_checkpoint(
     split: str = "validation",
     final: bool = False,
     threshold: float | None = None,
+    temperature: float | None = None,
     device: str = "cpu",
     num_workers: int = 0,
     batch_size: int = 32,
@@ -156,7 +163,7 @@ def evaluate_checkpoint(
     model.load_state_dict(state["model"])
     model.to(device)
     patient_ids, probs, image_labels = predict(model, loader, device=device)
-    result = summarize(split, patient_ids, probs, image_labels, threshold)
+    result = summarize(split, patient_ids, probs, image_labels, threshold, temperature)
     result.update(
         {
             "model": model_name,

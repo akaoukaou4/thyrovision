@@ -106,3 +106,31 @@ def test_bootstrap_reproducible_with_seed_42() -> None:
     assert first == second
     assert first[0] < first[1]
     assert first != bootstrap_auroc_ci(y, p, n_boot=200, seed=7)
+
+
+def test_temperature_is_an_input_and_keeps_auroc() -> None:
+    ids = list("abcdef")
+    probs = np.array([0.1, 0.2, 0.3, 0.7, 0.8, 0.9])
+    labels = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    plain = summarize("test", ids, probs, labels, threshold=0.85)
+    scaled = summarize("test", ids, probs, labels, threshold=0.85, temperature=2.0)
+    assert scaled["temperature"] == 2.0
+    assert plain["temperature"] is None
+    # Temperature is monotonic: the ranking, so the AUROC, does not change.
+    assert scaled["auroc"] == pytest.approx(plain["auroc"])
+    # It pulls 0.9 down to about 0.75, below the threshold 0.85.
+    assert plain["sensitivity"] == pytest.approx(1 / 3)
+    assert scaled["sensitivity"] == pytest.approx(0.0)
+
+
+def test_validation_threshold_is_in_the_calibrated_scale() -> None:
+    ids = list("abcdef")
+    probs = np.array([0.1, 0.2, 0.3, 0.7, 0.8, 0.9])
+    labels = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0])
+    raw = summarize("validation", ids, probs, labels)
+    scaled = summarize("validation", ids, probs, labels, temperature=2.0)
+    # 0.7 becomes sigmoid(logit(0.7) / 2), about 0.604: the threshold moves with it.
+    assert raw["threshold"] == pytest.approx(0.7)
+    assert scaled["threshold"] == pytest.approx(0.604, abs=1e-3)
+    assert scaled["sensitivity"] == pytest.approx(1.0)
+    assert scaled["specificity"] == pytest.approx(1.0)
