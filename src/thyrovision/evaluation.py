@@ -1,8 +1,8 @@
 """Shared evaluation: patient-level AUROC with bootstrap CI, sensitivity, specificity.
 
-Numbers only. The threshold is picked on validation and only passed in for test.
-The temperature, when given, is applied to the mean probability per patient before
-the threshold, so the threshold is always in the same (calibrated) scale.
+Numbers only. On validation the temperature is fitted, then the threshold is picked
+on the calibrated probabilities. On test both are inputs and nothing is fitted.
+The temperature is applied to the mean probability per patient before the threshold.
 """
 
 from __future__ import annotations
@@ -22,9 +22,16 @@ from thyrovision.training import load_checkpoint, predict
 
 SEED = 42
 N_BOOT = 1000
+ECE_BINS = 10
+TEMPERATURE_RANGE = (0.05, 20.0)
 
 
-def check_mode(split: str, final: bool, threshold: float | None) -> None:
+def check_mode(
+    split: str,
+    final: bool,
+    threshold: float | None,
+    temperature: float | None = None,
+) -> None:
     """Refuse every use of the test split that is not the single final run."""
     if split not in ("validation", "test"):
         raise SystemExit("split must be validation or test")
@@ -36,6 +43,20 @@ def check_mode(split: str, final: bool, threshold: float | None) -> None:
         raise SystemExit("--final needs --threshold (fitted on validation)")
     if not final and threshold is not None:
         raise SystemExit("--threshold is only for --final")
+    if not final and temperature is not None:
+        raise SystemExit(
+            "--temperature is only for --final (on validation it is fitted)"
+        )
+
+
+def check_out_path(out: Path | None) -> None:
+    """Refuse a reused or unusable --out before any model runs."""
+    if out is None:
+        return
+    if out.exists():
+        raise SystemExit("--out already exists: use a new file")
+    if not out.parent.exists():
+        raise SystemExit("--out folder does not exist")
 
 
 def check_manifest(manifest: Path, dataset_root: Path, expected_sha256: str) -> dict:
@@ -63,6 +84,36 @@ def patient_table(
     return np.asarray(mean_probs), patient_labels
 
 
+def fit_temperature(split: str, y: np.ndarray, p: np.ndarray) -> float:
+    """Temperature that minimizes the log-loss of the per-patient mean probability.
+
+    Validation only. The search is over log(T) in TEMPERATURE_RANGE (golden section):
+    on perfectly separable data T goes to the lower bound.
+    """
+    if split != "validation":
+        raise SystemExit("the temperature is never fitted on test")
+
+    def loss(temperature: float) -> float:
+        q = np.clip(apply_temperature(p, temperature), 1e-12, 1 - 1e-12)
+        return float(-np.mean(y * np.log(q) + (1 - y) * np.log(1 - q)))
+
+    low, high = np.log(TEMPERATURE_RANGE[0]), np.log(TEMPERATURE_RANGE[1])
+    ratio = (np.sqrt(5) - 1) / 2
+    c = high - ratio * (high - low)
+    d = low + ratio * (high - low)
+    loss_c, loss_d = loss(float(np.exp(c))), loss(float(np.exp(d)))
+    for _ in range(60):
+        if loss_c < loss_d:
+            high, d, loss_d = d, c, loss_c
+            c = high - ratio * (high - low)
+            loss_c = loss(float(np.exp(c)))
+        else:
+            low, c, loss_c = c, d, loss_d
+            d = low + ratio * (high - low)
+            loss_d = loss(float(np.exp(d)))
+    return float(np.exp((low + high) / 2))
+
+
 def youden_threshold(y: np.ndarray, p: np.ndarray) -> float:
     """Threshold that maximizes sensitivity + specificity (Youden's J)."""
     fpr, tpr, thresholds = roc_curve(y, p)
@@ -76,6 +127,24 @@ def sensitivity_specificity(
     predicted = p >= threshold
     positive = y == 1
     return float(predicted[positive].mean()), float((~predicted[~positive]).mean())
+
+
+def brier_score(y: np.ndarray, p: np.ndarray) -> float:
+    """Mean squared difference between probability and label."""
+    return float(np.mean((p - y) ** 2))
+
+
+def expected_calibration_error(
+    y: np.ndarray, p: np.ndarray, n_bins: int = ECE_BINS
+) -> float:
+    """Binned calibration error: equal-width bins, weighted by the share of patients."""
+    index = np.minimum((p * n_bins).astype(int), n_bins - 1)
+    total = 0.0
+    for b in range(n_bins):
+        mask = index == b
+        if mask.any():
+            total += mask.mean() * abs(y[mask].mean() - p[mask].mean())
+    return float(total)
 
 
 def bootstrap_auroc_ci(
@@ -101,17 +170,31 @@ def summarize(
     labels: np.ndarray,
     threshold: float | None = None,
     temperature: float | None = None,
+    fit_calibration: bool = False,
 ) -> dict:
-    """Patient-level numbers. On test the threshold must be given, never picked."""
+    """Patient-level numbers.
+
+    fit_calibration=True (validation only): fit T, apply it, then pick the threshold
+    on the calibrated values. On test the threshold is given and nothing is fitted.
+    """
     if split == "test" and threshold is None:
         raise SystemExit("the threshold is never picked on test")
+    if fit_calibration and temperature is not None:
+        raise SystemExit("give a temperature or fit it, not both")
     p, y = patient_table(patient_ids, probs, labels)
+    if fit_calibration:
+        temperature = fit_temperature(split, y, p)
+        temperature_source = "fitted_on_validation"
+    elif temperature is not None:
+        temperature_source = "given"
+    else:
+        temperature_source = "none"
     if temperature is not None:
         p = apply_temperature(p, temperature)
-    source = "given"
+    threshold_source = "given"
     if threshold is None:
         threshold = youden_threshold(y, p)
-        source = "fitted_on_validation"
+        threshold_source = "fitted_on_validation"
     sensitivity, specificity = sensitivity_specificity(y, p, threshold)
     low, high = bootstrap_auroc_ci(y, p)
     return {
@@ -123,10 +206,13 @@ def summarize(
         "n_boot": N_BOOT,
         "seed": SEED,
         "threshold": float(threshold),
-        "threshold_source": source,
-        "temperature": temperature,
+        "threshold_source": threshold_source,
+        "temperature": None if temperature is None else float(temperature),
+        "temperature_source": temperature_source,
         "sensitivity": sensitivity,
         "specificity": specificity,
+        "brier": brier_score(y, p),
+        "ece_10_bins": expected_calibration_error(y, p),
     }
 
 
@@ -145,7 +231,7 @@ def evaluate_checkpoint(
     batch_size: int = 32,
 ) -> dict:
     """Run one checkpoint over one split and return numbers only."""
-    check_mode(split, final, threshold)
+    check_mode(split, final, threshold, temperature)
     summary = check_manifest(manifest, dataset_root, manifest_sha256)
     labels = read_patient_labels(
         dataset_root, splits=("test",) if split == "test" else ("train",)
@@ -163,7 +249,15 @@ def evaluate_checkpoint(
     model.load_state_dict(state["model"])
     model.to(device)
     patient_ids, probs, image_labels = predict(model, loader, device=device)
-    result = summarize(split, patient_ids, probs, image_labels, threshold, temperature)
+    result = summarize(
+        split,
+        patient_ids,
+        probs,
+        image_labels,
+        threshold,
+        temperature,
+        fit_calibration=(split == "validation"),
+    )
     result.update(
         {
             "model": model_name,

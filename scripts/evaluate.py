@@ -6,7 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
-from thyrovision.evaluation import evaluate_checkpoint
+from thyrovision.evaluation import check_out_path, evaluate_checkpoint
 
 
 def main() -> None:
@@ -27,6 +27,9 @@ def main() -> None:
     parser.add_argument("--out")
     args = parser.parse_args()
 
+    out = Path(args.out) if args.out else None
+    check_out_path(out)
+
     result = evaluate_checkpoint(
         args.model,
         Path(args.checkpoint),
@@ -40,12 +43,15 @@ def main() -> None:
         device=args.device,
         num_workers=args.num_workers,
     )
-    if args.out:
-        out = Path(args.out)
-        if out.exists():
-            raise SystemExit("--out already exists: use a new file")
-        out.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))
+    if args.split == "validation":
+        print(
+            f"temperature: {result['temperature']:.4f}  "
+            f"threshold: {result['threshold']:.4f}"
+        )
+    if out is not None:
+        with out.open("x", encoding="utf-8") as file:
+            json.dump(result, file, indent=2)
 
 
 if __name__ == "__main__":
