@@ -163,6 +163,20 @@ def bootstrap_auroc_ci(
     return float(low), float(high)
 
 
+def bootstrap_metric_ci(
+    y: np.ndarray, p: np.ndarray, metric, n_boot: int = N_BOOT, seed: int = SEED
+) -> tuple[float, float]:
+    """95% percentile interval of a point metric, resampling patients."""
+    rng = np.random.default_rng(seed)
+    n = len(y)
+    values = []
+    for _ in range(n_boot):
+        idx = rng.integers(0, n, n)
+        values.append(metric(y[idx], p[idx]))
+    low, high = np.percentile(values, [2.5, 97.5])
+    return float(low), float(high)
+
+
 def summarize(
     split: str,
     patient_ids: list[str],
@@ -212,7 +226,9 @@ def summarize(
         "sensitivity": sensitivity,
         "specificity": specificity,
         "brier": brier_score(y, p),
+        "brier_ci95": list(bootstrap_metric_ci(y, p, brier_score)),
         "ece_10_bins": expected_calibration_error(y, p),
+        "ece_10_bins_ci95": list(bootstrap_metric_ci(y, p, expected_calibration_error)),
     }
 
 

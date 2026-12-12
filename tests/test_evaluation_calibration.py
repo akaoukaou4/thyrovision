@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from thyrovision.evaluation import (
+    bootstrap_metric_ci,
     brier_score,
     check_mode,
     check_out_path,
@@ -116,3 +117,28 @@ def test_out_path_refused_when_folder_is_missing(tmp_path: Path) -> None:
 def test_out_path_accepts_none_and_a_new_file(tmp_path: Path) -> None:
     check_out_path(None)
     check_out_path(tmp_path / "result.json")
+
+
+def test_brier_ci_brackets_the_point_value_and_is_reproducible() -> None:
+    ids, p, y = make_data(k=3.0)
+    first = summarize("validation", ids, p, y, fit_calibration=True)
+    second = summarize("validation", ids, p, y, fit_calibration=True)
+    low, high = first["brier_ci95"]
+    assert low < first["brier"] < high
+    assert first["brier_ci95"] == second["brier_ci95"]
+
+
+def test_ece_ci_is_a_valid_reproducible_interval() -> None:
+    ids, p, y = make_data(k=3.0)
+    first = summarize("validation", ids, p, y, fit_calibration=True)
+    second = summarize("validation", ids, p, y, fit_calibration=True)
+    low, high = first["ece_10_bins_ci95"]
+    assert 0.0 <= low < high <= 1.0
+    assert first["ece_10_bins_ci95"] == second["ece_10_bins_ci95"]
+
+
+def test_metric_bootstrap_depends_on_the_seed() -> None:
+    _, p, y = make_data(k=3.0, n=300)
+    assert bootstrap_metric_ci(y, p, brier_score, n_boot=200, seed=42) != (
+        bootstrap_metric_ci(y, p, brier_score, n_boot=200, seed=7)
+    )
