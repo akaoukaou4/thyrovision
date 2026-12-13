@@ -7,6 +7,8 @@ The temperature is applied to the mean probability per patient before the thresh
 
 from __future__ import annotations
 
+import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +26,12 @@ SEED = 42
 N_BOOT = 1000
 ECE_BINS = 10
 TEMPERATURE_RANGE = (0.05, 20.0)
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PREDICTION_FILES = (
+    "predictions_private.csv",
+    "predictions_anon.csv",
+    "predictions_meta.json",
+)
 
 
 def check_mode(
@@ -232,6 +240,73 @@ def summarize(
     }
 
 
+def check_save_dir(save_dir: Path | None, split: str, final: bool) -> None:
+    """Refuse an unsafe --save-predictions before any model runs."""
+    if save_dir is None:
+        return
+    if split == "test":
+        raise SystemExit("--save-predictions is refused on the test split")
+    if final:
+        raise SystemExit("--save-predictions is refused with --final")
+    folder = save_dir.resolve()
+    if folder.is_relative_to(REPO_ROOT):
+        raise SystemExit("--save-predictions folder is inside the repository")
+    if not folder.is_dir():
+        raise SystemExit("--save-predictions folder does not exist")
+    for name in PREDICTION_FILES:
+        if (folder / name).exists():
+            raise SystemExit(f"{name} already exists: never overwritten")
+
+
+def prediction_rows(
+    patient_ids: list[str],
+    probs: np.ndarray,
+    labels: np.ndarray,
+    temperature: float | None,
+) -> tuple[list[str], np.ndarray, np.ndarray]:
+    """Patient ids, labels and calibrated mean probabilities: what the metrics use."""
+    ids, _ = aggregate_by_patient(patient_ids, probs)
+    p, y = patient_table(patient_ids, probs, labels)
+    if temperature is not None:
+        p = apply_temperature(p, temperature)
+    return list(ids), y, p
+
+
+def write_predictions(
+    save_dir: Path,
+    patient_ids: list[str],
+    probs: np.ndarray,
+    labels: np.ndarray,
+    result: dict,
+) -> None:
+    """Write the 3 prediction files. The private one holds patient ids: never commit."""
+    ids, y, p = prediction_rows(patient_ids, probs, labels, result["temperature"])
+    rows = [
+        (i, int(label), float(q))
+        for i, label, q in zip(ids, y.tolist(), p.tolist(), strict=True)
+    ]
+    with open(save_dir / PREDICTION_FILES[0], "x", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(["patient_id", "label", "probability"])
+        writer.writerows(rows)
+    order = np.random.default_rng(SEED).permutation(len(rows))
+    with open(save_dir / PREDICTION_FILES[1], "x", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(["label", "probability"])
+        writer.writerows((rows[i][1], rows[i][2]) for i in order)
+    keys = (
+        "model",
+        "checkpoint_epoch",
+        "temperature",
+        "threshold",
+        "manifest_sha256",
+        "split",
+    )
+    with open(save_dir / PREDICTION_FILES[2], "x", encoding="utf-8") as f:
+        json.dump({k: result[k] for k in keys}, f, indent=2)
+        f.write("\n")
+
+
 def evaluate_checkpoint(
     model_name: str,
     checkpoint: Path,
@@ -245,9 +320,11 @@ def evaluate_checkpoint(
     device: str = "cpu",
     num_workers: int = 0,
     batch_size: int = 32,
+    save_predictions: Path | None = None,
 ) -> dict:
     """Run one checkpoint over one split and return numbers only."""
     check_mode(split, final, threshold, temperature)
+    check_save_dir(save_predictions, split, final)
     summary = check_manifest(manifest, dataset_root, manifest_sha256)
     labels = read_patient_labels(
         dataset_root, splits=("test",) if split == "test" else ("train",)
@@ -281,4 +358,6 @@ def evaluate_checkpoint(
             "manifest_sha256": summary["sha256"],
         }
     )
+    if save_predictions is not None:
+        write_predictions(save_predictions, patient_ids, probs, image_labels, result)
     return result

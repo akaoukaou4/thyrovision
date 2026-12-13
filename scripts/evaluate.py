@@ -25,10 +25,12 @@ def main() -> None:
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--out")
+    parser.add_argument("--save-predictions")
     args = parser.parse_args()
 
     out = Path(args.out) if args.out else None
     check_out_path(out)
+    save_dir = Path(args.save_predictions) if args.save_predictions else None
 
     result = evaluate_checkpoint(
         args.model,
@@ -42,6 +44,7 @@ def main() -> None:
         temperature=args.temperature,
         device=args.device,
         num_workers=args.num_workers,
+        save_predictions=save_dir,
     )
     print(json.dumps(result, indent=2))
     if args.split == "validation":
